@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Chetan Racing 3D</title>
+  <style>
+    * { box-sizing: border-box; touch-action: none; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #10151c; font-family: system-ui, sans-serif; }
+    #hud {
+      position: fixed; inset: 0; pointer-events: none;
+      display: flex; flex-direction: column; justify-content: space-between; padding: 12px;
+    }
+    .top { display: flex; justify-content: space-between; gap: 8px; }
+    .badge {
+      pointer-events: auto; background: rgba(15,23,42,.78); color: #f8fafc;
+      border: 1px solid rgba(255,255,255,.15); border-radius: 10px; padding: 8px 12px; font-size: 13px;
+    }
+    button.badge { cursor: pointer; }
+    .bottom { display: flex; justify-content: space-between; align-items: flex-end; }
+    .group { display: flex; gap: 10px; pointer-events: auto; }
+    .pad {
+      width: 68px; height: 68px; border-radius: 16px; border: 1px solid rgba(255,255,255,.22);
+      background: rgba(15,23,42,.75); color: #fff; font-size: 16px; font-weight: 700;
+    }
+    .pad:active { background: rgba(59,130,246,.85); }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="top">
+      <div class="badge" id="status">Chetan Racing 3D • Fallback + GLB Ready</div>
+      <button class="badge" id="camBtn">Cam: Chase</button>
+    </div>
+    <div class="bottom">
+      <div class="group">
+        <button class="pad" id="leftBtn">◀</button>
+        <button class="pad" id="rightBtn">▶</button>
+      </div>
+      <div class="group">
+        <button class="pad" id="brakeBtn">REV</button>
+        <button class="pad" id="gasBtn">GAS</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x7fb3d5);
+
+    const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 400);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.1));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+    sun.position.set(25, 35, 20);
+    sun.castShadow = true;
+    scene.add(sun);
+
+    // Track
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(240, 240),
+      new THREE.MeshStandardMaterial({ color: 0x355e4b })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    const road = new THREE.Mesh(
+      new THREE.BoxGeometry(200, 0.12, 18),
+      new THREE.MeshStandardMaterial({ color: 0x1f242d })
+    );
+    road.position.y = 0.06;
+    scene.add(road);
+
+    const barrierGeo = new THREE.BoxGeometry(4, 1.1, 0.7);
+    const barrierMat = new THREE.MeshStandardMaterial({ color: 0xdc2626 });
+    for (let x = -90; x <= 90; x += 15) {
+      for (const z of [-10, 10]) {
+        const b = new THREE.Mesh(barrierGeo, barrierMat);
+        b.position.set(x, 0.55, z);
+        scene.add(b);
+      }
+    }
+
+    function makeCarFallback(colorHex, scaleX = 4.35, scaleZ = 1.9, height = 1.1) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(scaleX, height, scaleZ),
+        new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4 })
+      );
+      body.position.y = height / 2 + 0.35;
+      g.add(body);
+      return g;
+    }
+
+    function makeCharFallback(colorHex) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 1.35, 0.4),
+        new THREE.MeshStandardMaterial({ color: colorHex })
+      );
+      body.position.y = 0.68;
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.35, 0.35, 0.35),
+        new THREE.MeshStandardMaterial({ color: 0x9b6548 })
+      );
+      head.position.y = 1.55;
+      g.add(body, head);
+      return g;
+    }
+
+    const loader = new GLTFLoader();
+    function loadOrFallback(file, fallbackObj, pos, rotY = 0) {
+      fallbackObj.position.set(...pos);
+      fallbackObj.rotation.y = rotY;
+      scene.add(fallbackObj);
+
+      loader.load(`models/${file}`, (gltf) => {
+        scene.remove(fallbackObj);
+        const model = gltf.scene;
+        model.position.set(...pos);
+        model.rotation.y = rotY;
+        scene.add(model);
+      }, undefined, () => {});
+    }
+
+    // Player car (+X forward)
+    const player = makeCarFallback(0x2563eb, 4.35, 1.9, 1.05);
+    loadOrFallback('09_BMW_Racing_Car.glb', player, [-20, 0, -3], 0);
+
+    // Truck + 7 other vehicle slots
+    const vehicles = [
+      ['08_White_Trailer_Truck.glb', makeCarFallback(0xe5e7eb, 7.2, 2.35, 2.4), [10, 0, 3]],
+      ['01_Red_Mustang_GT.glb', makeCarFallback(0xef4444), [-8, 0, 3.5]],
+      ['02_Blue_Coupe.glb', makeCarFallback(0x3b82f6), [24, 0, -3.5]],
+      ['03_Yellow_Sport.glb', makeCarFallback(0xeab308), [38, 0, 3.5]],
+      ['04_Green_GT.glb', makeCarFallback(0x22c55e), [52, 0, -3.5]],
+      ['05_Orange_Muscle.glb', makeCarFallback(0xf97316), [66, 0, 3.5]],
+      ['06_Black_Supercar.glb', makeCarFallback(0x334155), [-36, 0, 3.5]],
+      ['07_Silver_Racer.glb', makeCarFallback(0xcbd5e1), [-50, 0, -3.5]],
+    ];
+    vehicles.forEach(([file, fb, pos]) => loadOrFallback(file, fb, pos, 0));
+
+    // 10 squad characters along pit lane
+    const squad = [
+      ['Chetan.glb', 0xf8fafc], ['Aarav.glb', 0xef4444], ['Raj.glb', 0x3b82f6],
+      ['Arjun.glb', 0x22c55e], ['Kabir.glb', 0xeab308], ['Dev.glb', 0x64748b],
+      ['Rohan.glb', 0xa855f7], ['Veer.glb', 0xf97316], ['Aryan.glb', 0x06b6d4],
+      ['Yash.glb', 0xe2e8f0],
+    ];
+    squad.forEach(([file, col], i) => {
+      loadOrFallback(file, makeCharFallback(col), [-45 + i * 4.5, 0, -13], Math.PI / 2);
+    });
+
+    // Controls
+    const input = { left: false, right: false, gas: false, rev: false };
+    const bindHold = (id, key) => {
+      const el = document.getElementById(id);
+      const on = (e) => { e.preventDefault(); input[key] = true; };
+      const off = () => { input[key] = false; };
+      el.addEventListener('pointerdown', on);
+      el.addEventListener('pointerup', off);
+      el.addEventListener('pointercancel', off);
+      el.addEventListener('pointerleave', off);
+    };
+    bindHold('leftBtn', 'left');
+    bindHold('rightBtn', 'right');
+    bindHold('gasBtn', 'gas');
+    bindHold('brakeBtn', 'rev');
+
+    let chaseCam = true;
+    document.getElementById('camBtn').onclick = () => {
+      chaseCam = !chaseCam;
+      document.getElementById('camBtn').textContent = chaseCam ? 'Cam: Chase' : 'Cam: Overview';
+    };
+
+    let speed = 0;
+    function loop() {
+      requestAnimationFrame(loop);
+      if (input.gas) speed = Math.min(speed + 0.03, 0.75);
+      else if (input.rev) speed = Math.max(speed - 0.025, -0.35);
+      else speed *= 0.96;
+
+      if (Math.abs(speed) > 0.01) {
+        const dir = speed >= 0 ? 1 : -1;
+        if (input.left) player.rotation.y += 0.028 * dir;
+        if (input.right) player.rotation.y -= 0.028 * dir;
+      }
+      player.position.x += Math.cos(player.rotation.y) * speed;
+      player.position.z -= Math.sin(player.rotation.y) * speed;
+
+      if (chaseCam) {
+        camera.position.lerp(
+          new THREE.Vector3(player.position.x - Math.cos(player.rotation.y) * 11, 5.5, player.position.z + Math.sin(player.rotation.y) * 11),
+          0.1
+        );
+        camera.lookAt(player.position.x, 1.2, player.position.z);
+      } else {
+        camera.position.lerp(new THREE.Vector3(0, 32, 34), 0.08);
+        camera.lookAt(0, 0, 0);
+      }
+      renderer.render(scene, camera);
+    }
+    loop();
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>
